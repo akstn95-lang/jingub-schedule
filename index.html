@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>진급사정안 작성기 v1.1</title>
+<title>진급사정안 작성기 v1.2</title>
 <style>
 :root{--ink:#1b2a33;--sub:#5a6a73;--line:#cfd7da;--bg:#e6ebec;--card:#fff;--pri:#17544a;--pri-soft:#e3efec;--warn:#9a4a00;--warn-bg:#fff4e2;--bad:#a3231b}
 *{box-sizing:border-box}
@@ -86,7 +86,7 @@ tr.out td{color:#9aa6ab}
 </head>
 <body>
 <header class="top">
- <h1>진급사정안 작성기<small>v1.1</small></h1>
+ <h1>진급사정안 작성기<small>v1.2</small></h1>
  <div class="sp"></div>
  <button class="btn" id="bPrint" disabled>인쇄 / PDF</button>
  <button class="btn" id="bAll" disabled>학급·학년 모두 저장(zip)</button>
@@ -127,6 +127,7 @@ tr.out td{color:#9aa6ab}
  <section>
   <h2>과목별 성적우수자<span id="sSum"></span></h2>
   <div id="subjects"></div>
+  <p class="hint">교과는 과목명으로 자동 편성합니다. 정보·기술가정은 과학과, 한문은 국어과, 제2외국어는 영어과, 철학·심리 등 교양은 사회과입니다. 다르면 교과 칸에서 바꾸세요.</p>
   <form class="add co" id="add">
    <select id="aDept" aria-label="교과"></select>
    <input type="text" id="aSub" placeholder="과목" aria-label="과목" required>
@@ -235,19 +236,22 @@ function parseGrade(rows){
       const id=nm+'|'+term;cur=out.subjects.find(s=>s.id===id);
       if(!cur)out.subjects.push(cur={id,name:nm,term,grade:+gr,range:g?[+g[1],+g[2]]:null,rows:[]});
       col=null;continue}
-    if(vals.some(v=>key(v[1])==='성명')){col={};for(const[k,v]of vals)col[key(v)]=+k;continue}
+    if(vals.some(v=>/^(성명|이름|학생명)$/.test(key(v[1])))){col={};for(const[k,v]of vals){const h=key(v);col[/^(이름|학생명)$/.test(h)?'성명':/^(학급|반명)$/.test(h)?'반':h]=+k}continue}
     if(!cur||!col)continue;
     const c=r[col['반']],no=r[col['번호']],name=r[col['성명']];
-    if(name&&/^\d+(\.0+)?$/.test(no||'')&&/^\d+/.test(c||''))cur.rows.push({cls:parseInt(c),no:+no,name,score:num(r[col['점수']])})}
+    if(name&&/^\d+(\.0+)?$/.test(no||'')&&/\d/.test(c||''))cur.rows.push({cls:+c.replace(/\.0+$/,'').match(/(\d+)\D*$/)[1],no:+no,name,score:num(r[col['점수']])})}
   if(!out.subjects.length)throw Error('교과목 정보를 찾지 못했습니다.');
   return out}
 function guess(n){
   if(/수학|대수|미적분|확률|통계|기하|행렬/.test(n))return'수학';
   if(/영어|영미/.test(n))return'영어';
-  if(/스포츠|체육|운동|음악|미술|예술|정보|데이터|인공지능|프로그래밍|한문|한자|기술|가정|공학|농업|일본어|중국어|독일어|프랑스어|스페인어|러시아어|베트남어|아랍어|교육|심리|철학|논리|보건|진로/.test(n))return'';
+  if(/스포츠|체육|운동|음악|미술|예술|연극|무용/.test(n))return''; /* 예체능: 비슷한 교과가 없어 직접 선택 */
+  if(/한문|한자|논술/.test(n))return'국어';
+  if(/외국어|일본|중국|독일|프랑스|스페인|러시아|베트남|아랍/.test(n))return'영어';
+  if(/정보|데이터|인공지능|프로그래밍|소프트웨어|컴퓨터|로봇|공학|기술|가정|농업|해양|지식\s*재산|생애\s*설계|아동|보건|생태/.test(n))return'과학';
   if(/지속가능/.test(n))return'사회';
-  if(/과학|물리|화학|생명|지구|환경생태|우주|행성|세포|유전|전자기|양자|역학|물질|반응/.test(n))return'과학';
-  if(/사회|역사|한국사|세계사|지리|윤리|정치|(^|\s)법|경제|국제|여행|금융|시민|동아시아|도시/.test(n))return'사회';
+  if(/과학|물리|화학|생명|생물|지구|환경|우주|행성|세포|유전|전자기|양자|역학|물질|반응/.test(n))return'과학';
+  if(/사회|역사|한국사|세계사|지리|윤리|정치|(^|\s)법|경제|국제|여행|금융|시민|동아시아|도시|철학|논리|심리|교육|종교|진로/.test(n))return'사회';
   if(/국어|화법|작문|독서|문학|언어|매체|글쓰기|의사소통|고전/.test(n))return'국어';
   return''}
 /* ---------- 상태 ---------- */
@@ -418,6 +422,7 @@ function warnings(R){
     if(tiny.length)o.push(`과목명이 길어 아주 작게 출력됩니다: ${tiny.join(', ')}. 아래 과목명 칸에서 줄여 쓰면 글자가 커집니다.`);
     if(R.lost.length)o.push(`양식의 칸이 모자라 들어가지 못했습니다: ${R.lost.join(', ')}`)}
   for(const s of subs){
+    if(!s.rows.length)o.push(`“${s.name}” 파일에서 학생을 한 명도 읽지 못했습니다. 엑셀에 명단이 들어 있는지, 반·번호·성명 칸이 있는지 확인해 주세요.`);
     if(!deptOf(s)&&s.rows.some(r=>g||r.cls===S.cls))o.push(`“${s.name}”은(는) 다섯 교과 중 어디에 넣을지 정해지지 않아 빠져 있습니다. 아래에서 교과를 골라 주세요.`);
     if(s.range&&Math.max(...s.range)>1)o.push(`“${s.name}” 명단은 ${Math.min(...s.range)}~${Math.max(...s.range)}등급으로 조회된 파일입니다. 양식은 1등급 기준입니다.`);
     if(s.grade&&s.grade!==S.grade)o.push(`“${s.name}” 명단은 ${s.grade}학년 파일입니다.`)}
